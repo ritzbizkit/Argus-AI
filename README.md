@@ -20,12 +20,11 @@ Upload a policy PDF and four stages run in sequence:
 | --- | --- | --- |
 | 1. Triage | Picks which regulatory domain the document belongs to | Zero-shot classification (`facebook/bart-large-mnli`) |
 | 2. Audit | Scores each expected control against every sentence and extracts the one that best supports it | Bi-encoder cosine similarity (`all-MiniLM-L6-v2`) against the control's name and two plain-language descriptions, threshold 0.50 |
-| 3. Synthesis | Writes an executive summary of the findings | Seq2seq generation, streamed to the UI |
+| 3. Synthesis | Writes a short summary of the document | Seq2seq generation, streamed to the UI |
 | 4. Remediation | Returns the policy text that should be added for each control that failed | Lookup against a fixed template per control |
 
-Stage 2 runs before stage 3 deliberately: the summary is written against
-controls already matched to specific passages, rather than the model being asked
-to judge compliance itself.
+The generative model only summarises. Whether a control counts as matched comes
+from the stage 2 score, so the model is never asked to judge compliance.
 
 Measured end to end at roughly 4.9 seconds on an RTX 4080, before the audit
 stage moved from 150-word chunks to single sentences.
