@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from text_processing import chunk_text, clean_pdf_text
+from controls import control_queries
+from text_processing import clean_pdf_text, has_negation, split_passages
 
 st.set_page_config(page_title="Argus AI Command Center", layout="wide")
 
@@ -100,27 +101,27 @@ class PipelineOrchestrator:
         domain = self.state['domain']
         required_controls = COMPLIANCE_REQUIREMENTS[domain]
         
-        chunks = chunk_text(text)
-        doc_embeddings = semantic_model.encode(chunks, convert_to_tensor=True)
-        control_embeddings = semantic_model.encode(required_controls, convert_to_tensor=True)
-        
-        cosine_scores = util.cos_sim(control_embeddings, doc_embeddings)
+        passages = split_passages(text)
+        doc_embeddings = semantic_model.encode(passages, convert_to_tensor=True)
         
         found = []
         missing = []
         evidence = {}
         heatmap_data = []
 
-        for i, control in enumerate(required_controls):
-            max_score, max_idx = torch.max(cosine_scores[i], dim=0)
+        for control in required_controls:
+            # Best score for each passage across the control's name and descriptions
+            query_embeddings = semantic_model.encode(control_queries(control), convert_to_tensor=True)
+            passage_scores = util.cos_sim(query_embeddings, doc_embeddings).max(dim=0).values
+            max_score, max_idx = torch.max(passage_scores, dim=0)
             score = max_score.item()
             
             heatmap_data.append({"Control Objective": control, "Cosine Similarity": score})
             
             if score > 0.50:
                 found.append(control)
-                # Store the exact paragraph that satisfied the requirement
-                evidence[control] = chunks[max_idx.item()]
+                # Store the passage that scored highest for this control
+                evidence[control] = passages[max_idx.item()]
             else:
                 missing.append(control)
                 
@@ -132,7 +133,7 @@ class PipelineOrchestrator:
 
 # --- UI Layout ---
 st.title("Argus AI: Policy Compliance Auditor")
-st.markdown("Upload a policy document to run the compliance audit.")
+st.markdown("Upload a policy document to check it against 12 GDPR, HIPAA and NIST controls. Only the first five pages are read.")
 
 if not using_finetuned:
     st.warning(
@@ -146,10 +147,10 @@ with st.sidebar:
     st.header("Pipeline")
     
     st.markdown("**Stage 1:** Triage Router (MNLI)")
-    st.caption("Zero-shot classification to autonomously determine the regulatory domain.")
+    st.caption("Zero-shot classification to determine the regulatory domain.")
     
     st.markdown("**Stage 2:** Semantic Similarity (MiniLM)")
-    st.caption("Bi-encoder scoring with supporting-chunk extraction.")
+    st.caption("Sentence-by-sentence scoring with supporting-passage extraction.")
     
     st.markdown("**Stage 3:** Synthesis (BART)")
     st.caption("Generative model synthesising an executive summary.")
@@ -236,7 +237,7 @@ if uploaded_file is not None:
                     </div>
                     """, unsafe_allow_html=True)
             else:
-                st.success("SYSTEM HARDENED. No missing controls detected.")
+                st.success("No missing controls detected.")
 
         with col2:
             st.subheader("Control Similarity Scores")
@@ -247,24 +248,26 @@ if uploaded_file is not None:
                 df,
                 column_config={
                     "Cosine Similarity": st.column_config.ProgressColumn(
-                        "Confidence Score", format="%.2f", min_value=0, max_value=1
+                        "Similarity Score", format="%.2f", min_value=0, max_value=1
                     )
                 },
                 hide_index=True,
                 use_container_width=True
             )
             
-            st.subheader("RAG Evidence Extractor")
+            st.subheader("Supporting Evidence")
             st.caption("The passage that scored highest for each matched control.")
             
             # UPDATED UI LOGIC TO HANDLE EMPTY STATES
             if found_controls:
                 for ctrl in found_controls:
+                    if has_negation(evidence[ctrl]):
+                        st.warning("The passage below contains a negative word. Check that it supports the control.")
                     st.markdown(f"""
                     <div style='background-color: #1a231f; padding: 15px; border-left: 5px solid #33a02c; margin-bottom: 12px; border-radius: 3px;'>
-                        <span style='color: #33a02c; font-family: monospace; font-size: 14px; font-weight: bold;'>VERIFIED: {ctrl.upper()}</span><br><br>
+                        <span style='color: #33a02c; font-family: monospace; font-size: 14px; font-weight: bold;'>MATCHED: {ctrl.upper()}</span><br><br>
                         <span style='color: #a0a0a0; font-style: italic;'>"...{evidence[ctrl]}..."</span>
                     </div>
                     """, unsafe_allow_html=True)
             else:
-                st.warning("No controls met the >0.50 verification threshold. Zero verifiable evidence extracted.")
+                st.warning("No controls scored above the 0.50 similarity threshold.")

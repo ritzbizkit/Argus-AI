@@ -1,6 +1,13 @@
 import pytest
 
-from text_processing import chunk_text, clean_pdf_text, normalise_corpus_text
+from controls import CONTROL_DESCRIPTIONS, control_queries
+from text_processing import (
+    chunk_text,
+    clean_pdf_text,
+    has_negation,
+    normalise_corpus_text,
+    split_passages,
+)
 
 
 class TestCleanPdfText:
@@ -59,3 +66,43 @@ class TestChunkText:
     def test_rejects_a_chunk_size_below_one(self):
         with pytest.raises(ValueError):
             chunk_text("a b c", chunk_size=0)
+
+
+class TestSplitPassages:
+    def test_splits_on_sentence_ends(self):
+        assert split_passages("We encrypt data. We log access.") == ["We encrypt data.", "We log access."]
+
+    def test_splits_on_bullets(self):
+        assert split_passages("Rules: • Lock screens • Log access") == ["Rules:", "Lock screens", "Log access"]
+
+    def test_breaks_up_long_sentences_without_losing_words(self):
+        words = [f"w{i}" for i in range(130)]
+        passages = split_passages(" ".join(words), max_words=60)
+        assert [len(p.split()) for p in passages] == [60, 60, 10]
+        assert " ".join(passages).split() == words
+
+    def test_empty_text_yields_no_passages(self):
+        assert split_passages("  ") == []
+
+
+class TestHasNegation:
+    def test_flags_negative_statements(self):
+        assert has_negation("We do not currently encrypt stored data.")
+        assert has_negation("We don't log access.")
+
+    def test_ignores_positive_statements(self):
+        assert not has_negation("All stored data is encrypted. Notify users.")
+
+
+class TestControlQueries:
+    def test_name_comes_first_and_descriptions_follow(self):
+        for control, descriptions in CONTROL_DESCRIPTIONS.items():
+            assert control_queries(control) == [control, *descriptions]
+
+    def test_unknown_control_falls_back_to_its_name(self):
+        assert control_queries("Something else") == ["Something else"]
+
+    def test_every_control_in_the_app_has_descriptions(self):
+        source = open("app.py", encoding="utf-8").read()
+        assert len(CONTROL_DESCRIPTIONS) == 12
+        assert all(source.count(f'"{c}"') == 2 for c in CONTROL_DESCRIPTIONS)

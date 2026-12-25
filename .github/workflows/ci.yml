@@ -39,5 +39,5 @@ jobs:
       - name: Check every module compiles
         run: >
           python -m compileall -q
-          app.py train.py evaluate.py corpus.py argus_dataset.py
+          app.py controls.py train.py evaluate.py corpus.py argus_dataset.py
           text_processing.py clean_text.py extract_text.py baseline_lead3.py

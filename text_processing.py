@@ -17,6 +17,11 @@ _WHITESPACE = re.compile(r"\s+")
 
 DEFAULT_CHUNK_SIZE = 150
 
+# Sentence ends, bullet characters, and the longest passage scored as one unit.
+_PASSAGE_BREAK = re.compile(r"(?<=[.!?])\s+|\s*[•▪●]\s*")
+MAX_PASSAGE_WORDS = 60
+_NEGATION = re.compile(r"\b(?:no|not|never|without|cannot|neither|nor)\b|n['’]t\b", re.IGNORECASE)
+
 
 def clean_pdf_text(text: str) -> str:
     """Normalise text extracted from an uploaded policy PDF."""
@@ -48,3 +53,26 @@ def chunk_text(text: str, chunk_size: int = DEFAULT_CHUNK_SIZE) -> list[str]:
         raise ValueError("chunk_size must be at least 1")
     words = text.split()
     return [" ".join(words[i:i + chunk_size]) for i in range(0, len(words), chunk_size)]
+
+
+def split_passages(text: str, max_words: int = MAX_PASSAGE_WORDS) -> list[str]:
+    """Split text into sentences, breaking up any longer than `max_words`.
+
+    One sentence usually states one control. Scoring sentences separately stops
+    a relevant statement being diluted by the unrelated text around it.
+    """
+    passages = []
+    for sentence in _PASSAGE_BREAK.split(text):
+        if sentence and sentence.strip():
+            passages.extend(chunk_text(sentence, max_words))
+    return passages
+
+
+def has_negation(text: str) -> bool:
+    """Return True if a passage contains a negative word.
+
+    Similarity scores barely change when a sentence is negated, so "we do not
+    encrypt data" can match an encryption control. This flags such passages for
+    a person to read. It does not decide whether the control is met.
+    """
+    return bool(_NEGATION.search(text))

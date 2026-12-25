@@ -19,7 +19,7 @@ Upload a policy PDF and four stages run in sequence:
 | Stage | What it does | How |
 | --- | --- | --- |
 | 1. Triage | Picks which regulatory domain the document belongs to | Zero-shot classification (`facebook/bart-large-mnli`) |
-| 2. Audit | Scores each expected control against the document and extracts the passage that best supports it | Bi-encoder cosine similarity (`all-MiniLM-L6-v2`), threshold 0.50 |
+| 2. Audit | Scores each expected control against every sentence and extracts the one that best supports it | Bi-encoder cosine similarity (`all-MiniLM-L6-v2`) against the control's name and two plain-language descriptions, threshold 0.50 |
 | 3. Synthesis | Writes an executive summary of the findings | Seq2seq generation, streamed to the UI |
 | 4. Remediation | Returns the policy text that should be added for each control that failed | Lookup against a fixed template per control |
 
@@ -27,7 +27,8 @@ Stage 2 runs before stage 3 deliberately: the summary is written against
 controls already matched to specific passages, rather than the model being asked
 to judge compliance itself.
 
-Measured end to end at roughly 4.9 seconds on an RTX 4080.
+Measured end to end at roughly 4.9 seconds on an RTX 4080, before the audit
+stage moved from 150-word chunks to single sentences.
 
 ## Scope and limitations
 
@@ -42,7 +43,13 @@ What this prototype does and does not do:
 - **Matching is semantic similarity, not entailment.** A high cosine score means
   a passage is topically close to a control statement. It is not proof the
   policy satisfies that control, and the 0.50 threshold has not been calibrated
-  against labelled data.
+  against real, labelled policies.
+- **Negation is flagged, and a person has to resolve it.** "We do not encrypt
+  stored data" can match the encryption control. The app shows a warning when a
+  matched sentence contains a negative word.
+- **Matching makes mistakes in both directions.** Indirect wording can be missed,
+  and related topics can match: a password-length rule can score as multi-factor
+  authentication. Read the extracted sentence before relying on a result.
 - **The stages run in a fixed linear sequence.** There is no branching or
   conditional routing.
 - **The fine-tuning corpus is small and its references are mostly
@@ -186,7 +193,8 @@ the reference summaries come from*.
 | `app.py` | Streamlit app and pipeline orchestration |
 | `extract_text.py` | PDF → text (PyMuPDF), `data/raw` → `data/processed` |
 | `clean_text.py` | Normalise the extracted corpus in place |
-| `text_processing.py` | Cleaning, normalisation and chunking helpers |
+| `controls.py` | Plain-language descriptions of the twelve controls |
+| `text_processing.py` | Cleaning, normalisation and passage-splitting helpers |
 | `corpus.py` | Pairs documents with summaries; reports unpaired files |
 | `argus_dataset.py` | Torch dataset over those pairs |
 | `train.py` | Fine-tuning loop for the synthesis model |
