@@ -31,7 +31,7 @@ jobs:
           pip install pytest rouge-score
 
       - name: Run tests
-        run: pytest tests -v
+        run: python -m pytest tests -v
 
       - name: Score the lead-3 baseline
         run: python evaluate.py
