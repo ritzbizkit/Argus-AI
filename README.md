@@ -141,7 +141,7 @@ run about five words against a ~37-word reference style. So the references had
 to be authored.
 
 **31 of the 35 are LLM-generated, not written by a person.** They were drafted
-by Claude Opus 5 from each section's control/article inventory on 2026-11-02.
+by an LLM from each section's control/article inventory on 2026-11-02.
 The remaining 4 are the author's own, written for the original
 document-level corpus.
 
@@ -218,4 +218,4 @@ Actions (`.github/workflows/ci.yml`).
 Built for CSE398 Deep and Generative Learning at Lehigh University.
 
 Generative AI was used to brainstorm test cases for the semantic validation
-loops.
+loops. Generative AI also helped write and test parts of the code.
