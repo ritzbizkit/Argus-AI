@@ -200,7 +200,7 @@ the reference summaries come from*.
 
 ```bash
 pip install -r requirements-dev.txt
-pytest tests -v
+python -m pytest tests -v
 ```
 
 Tests, the baseline evaluation and a compile check run on every push via GitHub
